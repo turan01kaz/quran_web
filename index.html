@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Шар Корана</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:radial-gradient(circle at 50% 45%,#14275a,#050817 70%);color:#eef2ff;font-family:system-ui,sans-serif;overflow:hidden;height:100vh}
+canvas{position:fixed;inset:0;touch-action:none}
+header{position:fixed;top:0;left:0;right:0;padding:calc(10px + env(safe-area-inset-top)) 12px 8px;text-align:center;z-index:2}
+h1{font:600 24px Georgia,serif;color:#ffd978}
+input{width:min(100%,460px);margin-top:8px;padding:12px 16px;border-radius:24px;border:2px solid #ffd978;background:#0c1538;color:#fff;font-size:16px}
+footer{position:fixed;bottom:0;left:0;right:0;padding:8px 8px calc(10px + env(safe-area-inset-bottom));z-index:2;text-align:center}
+button{background:#17234d;color:#fff;border:1px solid #47599b;padding:9px 13px;border-radius:20px;cursor:pointer;font-size:13px;margin:3px}
+button.on{background:#ffd978;color:#0b1230;border-color:#ffd978}
+#info{font-size:13px;margin-bottom:4px;color:#b9c6f5}
+#panel{position:fixed;inset:0;z-index:5;background:#080e28f5;overflow-y:auto;display:none;padding:calc(12px + env(safe-area-inset-top)) 14px 120px}
+#panel.open{display:block;animation:in .5s}
+@keyframes in{from{opacity:0;transform:scale(.85)}}
+.wrap{max-width:680px;margin:auto}
+h2{font:600 26px Georgia,serif;color:#ffd978;margin:12px 0 4px;text-align:center}
+.meta,#story{text-align:center;color:#b9c6f5;font-size:14px;margin-bottom:10px;line-height:1.5}
+.ayah{padding:16px 10px;border-bottom:1px solid #26336b;cursor:pointer;border-radius:12px}
+.ayah.play{background:#26346f}
+.ar{direction:rtl;font-size:27px;line-height:2.1;margin-bottom:8px}
+.ru{line-height:1.6}
+#bar{position:fixed;left:0;right:0;bottom:0;background:#0c1538;text-align:center;padding:8px 8px calc(8px + env(safe-area-inset-bottom))}
+#photo{display:block;width:100%;max-height:260px;object-fit:cover;border-radius:18px;border:2px solid #d4af37}
+#photo[hidden]{display:none}
+#scenes{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin:16px 0}
+.scene{margin:0;padding:0 0 10px;border-radius:16px;overflow:hidden;text-align:left;line-height:1.4;display:flex;flex-direction:column;gap:8px}
+.scene span{padding:0 10px}
+.scene .pic{padding:0;height:120px;display:flex;align-items:center;justify-content:center;font-size:56px;background:#0f2e1f}
+.pic img{width:100%;height:100%;object-fit:cover}
+#scenes.full{display:block}
+.map{display:flex;height:34px;border-radius:10px;overflow:hidden}
+.map button{margin:0;padding:0;border:0;border-right:1px solid #080e28;border-radius:0;min-width:3px}
+.legend{margin:8px 0;font-size:12px;text-align:center}
+.legend span{display:inline-block;margin:0 6px;border-bottom:3px solid}
+.part{border:2px solid #d4af37;border-radius:18px;overflow:hidden;margin:14px 0;background:#111b42;padding-bottom:10px}
+.part .pic{height:180px;display:flex;align-items:center;justify-content:center;font-size:70px;background:#0f2e1f;margin-bottom:8px}
+.part h3,.part p,.part small{display:block;padding:4px 14px;line-height:1.5}
+.part small{color:#b9c6f5}
+.part button{margin:6px 14px}
+#zoom{position:fixed;right:8px;top:45%;z-index:2;display:flex;flex-direction:column}
+#zoom button{width:44px;height:44px;font-size:24px;padding:0;border-radius:50%}
+.part.main{border-width:4px;margin:20px -8px;box-shadow:0 0 22px #ffe13566}
+.part.main .pic{height:250px}
+.part.main h3{font-size:24px;color:#ffe135}
+.badge{background:#ffe135;color:#10162f;font-weight:bold;text-align:center;padding:6px}
+.scene.main{grid-column:1/-1;border:4px solid #ffe135}
+.scene.main .pic{height:200px}
+.scene.main span:last-child{color:#ffe135;font-size:17px;font-weight:bold}
+</style>
+</head>
+<body>
+<header><h1>Шар Корана</h1><input id="q" placeholder="Название или номер суры"></header>
+<footer>
+<div id="info"></div>
+<div id="filters"></div>
+<button id="rnd">Случайный полёт</button><button id="cont">Продолжить чтение</button>
+</footer>
+<div id="zoom"><button id="zin" aria-label="Приблизить">+</button><button id="zout" aria-label="Отдалить">−</button></div>
+<div id="panel">
+<div class="wrap">
+<button id="back">Назад к шару</button>
+<h2 id="title"></h2><div class="meta" id="meta"></div><img id="photo" alt="" hidden><div id="story"></div>
+<div id="scenes"></div>
+<div id="list"></div>
+</div>
+<div id="bar">
+<button id="prev">Предыдущая</button><button id="play">Слушать</button><button id="next">Следующая</button>
+<button id="fav">В избранное</button><button id="done">Прочитано</button><button id="share">Поделиться</button>
+</div>
+</div>
+<script>
+const NAMES="Аль-Фатиха,Аль-Бакара,Али Имран,Ан-Ниса,Аль-Маида,Аль-Анам,Аль-Араф,Аль-Анфаль,Ат-Тауба,Юнус,Худ,Юсуф,Ар-Раад,Ибрахим,Аль-Хиджр,Ан-Нахль,Аль-Исра,Аль-Кахф,Марьям,Та Ха,Аль-Анбия,Аль-Хадж,Аль-Муминун,Ан-Нур,Аль-Фуркан,Аш-Шуара,Ан-Намль,Аль-Касас,Аль-Анкабут,Ар-Рум,Лукман,Ас-Саджда,Аль-Ахзаб,Саба,Фатыр,Йа Син,Ас-Саффат,Сад,Аз-Зумар,Гафир,Фуссылят,Аш-Шура,Аз-Зухруф,Ад-Духан,Аль-Джасия,Аль-Ахкаф,Мухаммад,Аль-Фатх,Аль-Худжурат,Каф,Аз-Зарият,Ат-Тур,Ан-Наджм,Аль-Камар,Ар-Рахман,Аль-Вакиа,Аль-Хадид,Аль-Муджадаля,Аль-Хашр,Аль-Мумтахана,Ас-Сафф,Аль-Джумуа,Аль-Мунафикун,Ат-Тагабун,Ат-Таляк,Ат-Тахрим,Аль-Мульк,Аль-Калям,Аль-Хакка,Аль-Мааридж,Нух,Аль-Джинн,Аль-Муззаммиль,Аль-Муддассир,Аль-Кияма,Аль-Инсан,Аль-Мурсалят,Ан-Наба,Ан-Назиат,Абаса,Ат-Таквир,Аль-Инфитар,Аль-Мутаффифин,Аль-Иншикак,Аль-Бурудж,Ат-Тарик,Аль-Аля,Аль-Гашия,Аль-Фаджр,Аль-Баляд,Аш-Шамс,Аль-Лейль,Ад-Духа,Аш-Шарх,Ат-Тин,Аль-Аляк,Аль-Кадр,Аль-Баййина,Аз-Зальзаля,Аль-Адият,Аль-Кариа,Ат-Такасур,Аль-Аср,Аль-Хумаза,Аль-Филь,Курайш,Аль-Маун,Аль-Каусар,Аль-Кафирун,Ан-Наср,Аль-Масад,Аль-Ихлас,Аль-Фаляк,Ан-Нас".split(",");
+const AY=[7,286,200,176,120,165,206,75,129,109,123,111,43,52,99,128,111,110,98,135,112,78,118,64,77,227,93,88,69,60,34,30,73,54,45,83,182,88,75,85,54,53,89,59,37,35,38,29,18,45,60,49,62,55,78,96,29,22,24,13,14,11,11,18,12,12,30,52,52,44,28,28,20,56,40,31,50,40,46,42,29,19,36,25,22,17,19,26,30,20,15,21,11,8,8,19,5,8,8,11,11,8,3,9,5,4,7,3,6,3,5,4,5,6];
+const MED=[2,3,4,5,8,9,13,22,24,33,47,48,49,55,57,58,59,60,61,62,63,64,65,66,76,98,99,110];
+const STORY={2:"Здесь история о корове, которую велено было зарезать народу Мусы (аяты 67–73), и Аятуль-Курси (аят 255).",16:"Аяты 68–69: пчела, мёд и исцеление для людей.",54:"Сура начинается с раскола луны.",105:"О войске со слоном, шедшем на Каабу, и о птицах.",112:"О единстве Аллаха. По достоверному хадису, равна трети Корана."};
+const $=id=>document.getElementById(id);
+const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}};
+const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+let fav=load("qp_fav",[]), read=load("qp_read",[]), last=load("qp_last",null);
+
+const scene=new THREE.Scene(), cam=new THREE.PerspectiveCamera(60,1,.1,200);
+const ren=new THREE.WebGLRenderer({antialias:true,alpha:true});
+ren.setPixelRatio(Math.min(devicePixelRatio,2));
+document.body.prepend(ren.domElement);
+let far=8, dist=8, zoom=1;
+function resize(){cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();ren.setSize(innerWidth,innerHeight);far=dist=Math.max(7.5,5/cam.aspect)}
+addEventListener("resize",resize);resize();
+
+const stars=[];for(let i=0;i<1500;i++){const v=new THREE.Vector3(Math.random()-.5,Math.random()-.5,Math.random()-.5).normalize().multiplyScalar(40+Math.random()*40);stars.push(v.x,v.y,v.z)}
+const sg=new THREE.BufferGeometry();sg.setAttribute("position",new THREE.Float32BufferAttribute(stars,3));
+scene.add(new THREE.Points(sg,new THREE.PointsMaterial({color:0xcdd8ff,size:.2})));
+scene.add(new THREE.AmbientLight(0x8890bb,.8));
+const sun=new THREE.DirectionalLight(0xfff1d0,.9);sun.position.set(4,3,6);scene.add(sun);
+const planet=new THREE.Group();scene.add(planet);
+const globe=new THREE.Mesh(new THREE.SphereGeometry(2,64,64),new THREE.MeshPhongMaterial({color:0x0f3d26,shininess:25}));
+planet.add(globe);
+[[2.08,.16],[2.22,.07],[2.45,.03]].forEach(([r,o])=>scene.add(new THREE.Mesh(new THREE.SphereGeometry(r,48,48),new THREE.MeshBasicMaterial({color:0x63c8ff,transparent:true,opacity:o,side:THREE.BackSide,depthWrite:false}))));
+
+const INFO=`📖|Коран|Открывающая: хвала Аллаху и мольба о прямом пути
+🐄|Корова|Корова народа Мусы, законы для верующих
+👨‍👩‍👧|Михраб|Семейство Имрана, рождение Марьям и Исы
+🌸|Цветок|Права женщин, семья и наследство
+🍽️|Хлеб|Трапеза, которую просили ученики Исы
+🐑|Овца|Скот и единобожие
+⛰️|Гора|Преграды между Раем и Адом, истории пророков
+🛡️|Щит|Трофеи и битва при Бадре
+🤲|Мечеть|Покаяние и отношение к договорам
+🐋|Горбатый кит|Народ пророка Юнуса уверовал и был спасён
+🌊|Волна|Пророк Худ, Нух и потоп
+🌾|Пшеница|История Юсуфа и сон об урожае
+🌩️|Молния|Гром прославляет Аллаха
+🕋|Мекка|Мольбы Ибрахима о Мекке
+🪨|Петра|Жители Хиджра, высекавшие дома в скалах
+🐝|Медоносная пчела|Пчела, мёд и милости Аллаха
+🌃|Купол Скалы|Ночное путешествие в Иерусалим
+🕳️|Пещера|Юноши, уснувшие в пещере
+🌴|Финиковая пальма|Марьям под пальмой и рождение Исы
+🔥|Костёр|Муса увидел огонь и услышал Откровение
+🌌|Галактика|Пророки и сотворение небес и земли
+🐪|Одногорбый верблюд|Хадж и жертвоприношение
+🙏|Молитвенный коврик|Качества верующих
+💡|Лампа|Аят о свете и правила скромности
+⚖️|Весы|Различение истины и лжи
+🎤|Перо (письменная принадлежность)|Поэты и истории пророков
+🐜|Муравьи|Муравей и пророк Сулейман
+📜|Нил|История Мусы с младенчества
+🕷️|Пауки|Ненадёжный дом паука
+🏛️|Колизей|Победа и поражение римлян
+🌿|Горчица|Мудрые наставления Лукмана сыну
+🧎|Михраб|Земной поклон
+🏰|Крепость|Союзные племена и битва у рва
+🏜️|Плотина|Народ Сабы и прорванная плотина
+🪽|Крыло|Творец и ангелы с крыльями
+❤️|Коран|Послание, воскрешение и знамения
+☝️|Звёздное небо|Ангелы, стоящие рядами, и пророки
+📘|Книга|Пророк Дауд и его суд
+👥|Караван|Люди, идущие толпами в Рай и Ад
+🤝|Пирамиды Гизы|Верующий из рода Фараона и прощение
+📃|Рукопись|Разъяснённые аяты
+💬|Шура|Решать дела советом
+🏆|Золото|Украшения мира и их тленность
+🌫️|Дым|Дым как знамение
+🧎‍♂️|Пустыня|Все народы на коленях в Судный день
+🏞️|Бархан|Народ адитов среди песков
+🕌|Аль-Масджид ан-Набави|О пророке Мухаммаде и верующих
+🎉|Кааба|Явная победа и договор в Худайбии
+🏘️|Дом|Комнаты Пророка и правила поведения
+🏔️|Горы|Воскрешение и знамения природы
+🌬️|Ветер|Ветры, развеивающие пыль
+🗻|Синай|Клятва горой Тур
+🌠|Метеор|Заходящая звезда и небесное вознесение
+🌙|Луна|Раскол луны
+💖|Коралл|Милости Милостивого
+⚡|Гроза|Неизбежное событие: Судный день
+🔩|Железо|Ниспослание железа
+🗣️|Шатёр|Жалоба женщины на мужа
+🧱|Оазис|Изгнание племени из крепостей
+🔍|Свиток|Испытание переселившихся женщин
+🪜|Фаланга (строй)|Сплочённые ряды
+🕰️|Минарет|Пятничная молитва
+🎭|Маска|Лицемеры
+🔄|Песочные часы|День взаимного обделения
+📄|Договор|Правила развода
+🚫|Мёд|Запрет, который Пророк наложил на себя
+👑|Вселенная|Власть Аллаха над всем
+✏️|Калам|Клятва пером и владельцы сада
+⏳|Ураган|Неминуемое и гибель народов
+🪐|Млечный Путь|Ступени восхождения к Аллаху
+🚢|Дау|Призыв пророка Нуха и ковчег
+👻|Пламя|Джинны, услышавшие Коран
+🌑|Ночь|Ночная молитва
+🧥|Плащ|Закутавшийся: встань и увещевай
+🌅|Рассвет|Воскрешение из мёртвых
+👤|Родник|Человек и награда праведников
+💨|Шторм|Посылаемые ветры
+📰|Небо|Великая весть о воскрешении
+🏹|Лук (оружие)|Ангелы, забирающие души
+😔|Росток|Пророк нахмурился перед слепым
+☀️|Солнечное затмение|Солнце будет скручено
+💥|Астероид|Небо расколется
+🧺|Безмен|Горе обвешивающим
+🌤️|Облако|Небо разверзнется
+✨|Созвездие|Созвездия и люди рва
+🌟|Утренняя звезда|Ночной путник, яркая звезда
+🔭|Туманность|Прославляй имя Всевышнего
+😨|Вулкан|Покрывающее: день Суда
+🌄|Заря|Клятва зарёй
+🏙️|Город|Город Мекка и добрые дела
+🌞|Солнце|Солнце и очищение души
+🌘|Сумерки|Ночь и два разных пути
+🌇|Утро|Утешение Пророка
+💚|Восход солнца|За трудностью приходит облегчение
+🫒|Инжир|Смоковница, олива и облик человека
+✍️|Чернила|Первое откровение: читай
+🌜|Полумесяц|Ночь Предопределения
+🔦|Свеча|Ясное знамение
+🌍|Землетрясение|Земля сотрясётся
+🐎|Лошадь|Скачущие кони и неблагодарность
+🚪|Мотыльки|Великое бедствие
+💰|Монета|Страсть к умножению богатства
+⌛|Солнечные часы|Время и убыток человека
+🪙|Клад|Горе хулителям и копящим
+🐘|Слоны|Войско со слоном
+🐫|Караванный путь|Торговые поездки курайшитов
+🍞|Колодец|Помощь нуждающимся
+💧|Река|Изобилие и райская река
+🙅|Рассветное небо|Вам ваша религия, а мне моя
+🏳️|Оливковая ветвь|Помощь Аллаха и победа
+🪢|Верёвка|Гибель Абу Ляхаба
+🤍|Небосвод|Аллах Един
+🌓|Восход|Защита Господа рассвета
+🧑‍🤝‍🧑|Земля|Защита Господа людей от наущений`.split("\n").map(l=>l.split("|"));
+const cities=NAMES.map((name,i)=>{
+  const y=1-2*(i+.5)/114, r=Math.sqrt(1-y*y), a=i*2.39996;
+  const dir=new THREE.Vector3(r*Math.cos(a),y,r*Math.sin(a));
+  const cv=document.createElement("canvas");cv.width=cv.height=128;
+  const tex=new THREE.CanvasTexture(cv);
+  const g=new THREE.Sprite(new THREE.SpriteMaterial({map:tex}));
+  g.material.alphaTest=.5;
+  g.position.copy(dir).multiplyScalar(2.2);g.scale.set(.48,.48,1);g.userData.n=i+1;
+  planet.add(g);
+  return {n:i+1,dir,g,cv,tex,hm:g,img:null,url:"",col:"#d4af37"};
+});
+function draw(c){
+  const x=c.cv.getContext("2d");x.clearRect(0,0,128,128);
+  x.save();x.beginPath();x.arc(64,64,58,0,7);x.fillStyle="#0f2e1f";x.fill();x.clip();
+  if(c.img){const m=Math.min(c.img.width,c.img.height);x.drawImage(c.img,(c.img.width-m)/2,(c.img.height-m)/2,m,m,0,0,128,128)}
+  else{x.font="68px sans-serif";x.textAlign="center";x.textBaseline="middle";x.fillStyle="#fff";x.fillText(INFO[c.n-1][0],64,68)}
+  x.restore();x.beginPath();x.arc(64,64,60,0,7);x.lineWidth=7;x.strokeStyle=c.col;x.stroke();
+  c.tex.needsUpdate=true;
+}
+let nextPhoto=0;
+async function loadPhotos(){
+  while(nextPhoto<114){
+    const c=cities[nextPhoto++];
+    try{
+      const r=await fetch("https://ru.wikipedia.org/api/rest_v1/page/summary/"+encodeURIComponent(INFO[c.n-1][1]));
+      const url=(await r.json()).thumbnail.source;
+      c.url=url;
+      const im=new Image();im.crossOrigin="anonymous";
+      im.onload=()=>{c.img=im;draw(c)};im.src=url;
+      if(c.n===cur)showPhoto();
+    }catch(e){}
+  }
+}
+function showPhoto(){const u=cities[cur-1].url;$("photo").hidden=!u;if(u)$("photo").src=u}
+function paint(){
+  cities.forEach(c=>{c.col=read.includes(c.n)?"#ffd23c":fav.includes(c.n)?"#ff6f91":"#4f9d7a";draw(c)});
+  $("info").textContent=`Прочитано ${read.length} из 114. Показано сур: ${cities.filter(c=>c.g.visible).length}`;
+}
+
+const FILTERS={"Все":()=>1,"Мекканские":n=>!MED.includes(n),"Мединские":n=>MED.includes(n),"Короткие":n=>AY[n-1]<=20,"Избранные":n=>fav.includes(n),"С историями":n=>n in STORIES};
+let filter="Все";
+const norm=s=>s.toLowerCase().replace(/ё/g,"е").replace(/[^а-я0-9]/g,"");
+function apply(){
+  const q=norm($("q").value);
+  cities.forEach(c=>c.g.visible=!!FILTERS[filter](c.n)&&(!q||String(c.n)===q||norm(NAMES[c.n-1]).includes(q)));
+  paint();
+}
+Object.keys(FILTERS).forEach(f=>{
+  const b=document.createElement("button");b.textContent=f;if(f===filter)b.className="on";
+  b.onclick=()=>{filter=f;[...$("filters").children].forEach(x=>x.className=x===b?"on":"");apply()};
+  $("filters").append(b);
+});
+$("q").oninput=()=>{apply();const v=cities.filter(c=>c.g.visible);if($("q").value&&v.length)aim(v[0])};
+$("q").onkeydown=e=>{const v=cities.find(c=>c.g.visible);if(e.key==="Enter"&&v)fly(v.n)};
+
+// аят|статья Википедии для фото|эмодзи|что происходит
+const STORIES={
+2:`30|Сад|🌳|Аллах объявляет о создании Адама, наместника на земле
+50|Красное море|🌊|Море расступается, и народ Мусы спасается
+57|Перепела|🐦|Манна и перепела в пустыне
+60|Родник|💧|Из камня бьют двенадцать источников
+67|Корова|🐄|Народу Мусы велено зарезать корову, чтобы раскрыть убийство
+127|Кааба|🕋|Ибрахим и Исмаил поднимают основания Каабы
+144|Мекка|🕌|Кибла меняется: молиться в сторону Мекки
+183|Полумесяц|🌙|Предписан пост в Рамадан
+249|Праща|🪨|Войско Талута; Давуд побеждает Джалута
+255|Галактика|🌌|Аятуль-Курси: величие и знание Аллаха
+260|Птицы|🕊️|Четыре птицы: Ибрахиму показано оживление мёртвых
+261|Пшеница|🌾|Милостыня подобна зерну, давшему семь колосьев
+282|Калам|✍️|Долг следует записывать при свидетелях`,
+12:`4|Звёздное небо|✨|Юсуф видит во сне одиннадцать звёзд, солнце и луну
+15|Колодец|🕳️|Братья бросают Юсуфа в колодец
+19|Караван|🐪|Караван находит мальчика, и его продают
+36|Тюрьма|⛓️|Юсуф в темнице толкует сны
+43|Пшеница|🌾|Сон царя: семь коров и семь колосьев
+55|Амбар|🏚️|Юсуф управляет хранилищами страны
+99|Нил|🏞️|Семья воссоединяется в Египте`,
+16:`5|Овца|🐑|Скот даёт людям тепло и пищу
+14|Корабль|🚢|Море, его дары и корабли
+66|Молоко|🥛|Чистое молоко как знамение
+67|Виноград|🍇|Плоды пальм и виноградных лоз
+68|Медоносная пчела|🐝|Пчеле внушено строить жилища
+69|Мёд|🍯|Напиток пчёл, в котором исцеление`,
+18:`9|Пещера|🕳️|Юноши укрываются в пещере
+18|Собака|🐕|Они спят, а их пёс лежит у входа
+32|Виноградник|🍇|Притча о владельце двух садов
+61|Рыбы|🐟|Муса в пути: рыба уходит в море
+71|Лодка|🛶|Хидр пробивает лодку
+96|Железо|⛓️|Зуль-Карнайн строит преграду`,
+27:`18|Муравьи|🐜|Муравей предупреждает свой народ о войске Сулеймана
+20|Удод|🐦|Сулейман замечает, что нет удода
+23|Трон|👑|Удод рассказывает о царице и её троне
+44|Стекло|🏰|Царица входит во дворец и принимает веру`,
+105:`1|Слоны|🐘|Войско со слоном идёт на Каабу
+3|Стрижи|🐦|Аллах посылает стаи птиц
+4|Камень|🪨|Птицы бросают камни из обожжённой глины
+5|Солома|🌾|Войско стало подобно изъеденным листьям`};
+const photoCache={};
+function wiki(t){return photoCache[t]??=fetch("https://ru.wikipedia.org/api/rest_v1/page/summary/"+encodeURIComponent(t)).then(r=>r.json()).then(d=>d.thumbnail?.source||"").catch(()=>"")}
+const PARTS=`1-20|v|Свеча|🕯️|Три вида людей|Коран — руководство для богобоязненных. Описаны верующие, неверующие и лицемеры, чьё положение сравнивается с огнём во тьме и грозой.
+21-29|v|Земля|🌍|Призыв к Творцу|Все люди призываются поклоняться тому, кто создал их, землю и небо и посылает дождь.
+30-39|h|Сад|🌳|Адам|Аллах создаёт наместника на земле и учит его именам. Иблис отказывается поклониться. Адам ошибается, кается и прощён.
+40-48|v|Свиток|📜|Обращение к сынам Исраиля|Им напоминают о милостях и завете: не смешивать истину с ложью, молиться и помнить о Судном дне.
+49-61|h|Красное море|🌊|Спасение и дары|Спасение от Фараона, переход через море, поклонение тельцу и прощение, манна, перепела и двенадцать источников.
+62-66|h|Синай|⛰️|Завет и суббота|Гора поднята над народом при взятии завета. Нарушившие субботу были наказаны.
+67-74|h|Корова|🐄|Корова|Народу велено зарезать корову, но они долго расспрашивают. Через это раскрывается убийство. Затем говорится о сердцах, ставших жёстче камня.
+75-103|h|Рукопись|📃|Нарушенные обещания|Искажение Писания, отказ от посланников, колдовство и история Харута и Марута.
+104-123|v|Михраб|🕌|Уважение и искренность|Верующих учат, как обращаться к Пророку. Рай не принадлежит кому-то по одному лишь названию: важны покорность и добрые дела.
+124-141|h|Кааба|🕋|Ибрахим и Кааба|Испытания Ибрахима, строительство Каабы вместе с Исмаилом и завещание Якуба сыновьям.
+142-152|z|Мекка|🧭|Новая кибла|Мусульманам велено обращаться в молитве к Заповедной мечети. Помните Аллаха, и Он будет помнить о вас.
+153-157|v|Росток|🌱|Терпение|Помощь в терпении и молитве. Испытания страхом, голодом и потерями, и радостная весть терпеливым.
+158-167|v|Дождь|🌧️|Знамения|Сафа и Марва, знамения в небе, море и дожде. Предостережение от поклонения кому-либо наряду с Аллахом.
+168-176|z|Хлеб|🍞|Дозволенная пища|Ешьте дозволенное и благое, не следуйте за шайтаном. Названо запретное и разрешение при крайней нужде.
+177-182|z|Весы|⚖️|Благочестие и справедливость|Благочестие — это вера, помощь людям, молитва, верность слову и терпение. Законы о возмездии и завещании.
+183-188|z|Полумесяц|🌙|Пост|Пост в Рамадан, облегчение для больных и путников, близость Аллаха к молящемуся. Запрет присваивать чужое.
+189-195|z|Щит|🛡️|Защита|Сражаться разрешено с теми, кто нападает, не преступая границ. Тратить на пути Аллаха и делать добро.
+196-203|z|Гора Арафат|⛺|Хадж|Порядок хаджа и умры, Арафат, поминание Аллаха. Лучший припас — богобоязненность.
+204-220|v|Весы|🤲|Выбор и испытания|Два вида людей: сеющий зло и ищущий довольства Аллаха. Испытания, пожертвования, вред вина и азартных игр, забота о сиротах.
+221-242|z|Дом|🏠|Семья|Брак, развод и срок ожидания, кормление ребёнка, права женщин и вдов. Обращаться по-доброму.
+243-253|h|Праща|🪨|Талут и Джалут|Малое войско проходит испытание рекой и побеждает с позволения Аллаха. Давуд убивает Джалута.
+254-257|v|Галактика|🌌|Аятуль-Курси|Величие Аллаха, Его знание и власть. Нет принуждения в религии. Аллах выводит верующих из мрака к свету.
+258-260|h|Птицы|🕊️|Оживление мёртвых|Спор Ибрахима с царём, человек, оживлённый через сто лет, и четыре птицы.
+261-274|p|Пшеница|🌾|Милостыня|Притча о зерне с семью колосьями. Не обесценивать помощь попрёками, давать из хорошего, тайно или открыто.
+275-281|z|Монета|🚫|Запрет ростовщичества|Торговля дозволена, лихва запрещена. Должнику в трудности дать отсрочку.
+282-283|z|Калам|✍️|Долги|Самый длинный аят: записывать долг, брать свидетелей, при необходимости оставлять залог.
+284-286|v|Звёздное небо|✨|Завершение|Вера посланника и верующих. Аллах не возлагает на душу сверх её возможностей. Мольба о прощении и помощи.`.split("\n").map(l=>l.split("|"));
+const TYPE={h:["История","#d4a02f"],z:["Закон","#3f8fd8"],v:["Вера и наставления","#3faa77"],p:["Притчи","#b066c9"]};
+const LESSONS=["Следуй руководству Аллаха с верой и делами.","Принимай повеление без лишних споров.","Терпение и молитва помогают в испытаниях.","Будь справедлив в семье и в деньгах.","Помогай людям искренне и не бери лихву."];
+function mk(tag,cls,text){const e=document.createElement(tag);e.className=cls;if(text)e.textContent=text;return e}
+function showBaqara(box){
+  const map=mk("div","map"), legend=mk("div","legend");
+  Object.values(TYPE).forEach(([name,col])=>{const i=mk("span","",name);i.style.borderColor=col;legend.append(i)});
+  box.append(map,legend);
+  PARTS.forEach(([range,t,title,icon,head,text])=>{
+    const [a,b]=range.split("-").map(Number), col=TYPE[t][1];
+    const main=a===67||a===254;
+    const card=mk("div",main?"part main":"part");card.style.borderColor=main?"#ffe135":col;
+    if(main)card.append(mk("div","badge","★ Главное в суре"));
+    const pic=mk("div","pic",icon), listen=mk("button","","Слушать эту часть");
+    listen.onclick=()=>start(a-1);
+    card.append(pic,mk("h3","",head),mk("small","",TYPE[t][0]+", аяты "+a+"–"+b),mk("p","",text),listen);
+    const seg=mk("button","");seg.style.flex=b-a+1;seg.style.background=main?"#ffe135":col;seg.title=head;seg.setAttribute("aria-label",head);
+    seg.onclick=()=>card.scrollIntoView({behavior:"smooth",block:"center"});
+    map.append(seg);box.append(card);
+    wiki(title).then(u=>{if(!u)return;const im=new Image();im.alt=head;im.onload=()=>pic.replaceChildren(im);im.src=u});
+  });
+  const end=mk("div","part");end.append(mk("h3","","Главные уроки"));
+  LESSONS.forEach(x=>end.append(mk("p","","• "+x)));
+  box.append(end);
+}
+const MAIN={12:4,16:68,18:9,27:18,105:1};
+function showStory(n){
+  const box=$("scenes");box.textContent="";box.classList.toggle("full",n===2);
+  if(n===2)return showBaqara(box);
+  (STORIES[n]||"").split("\n").filter(Boolean).forEach(line=>{
+    const [a,title,icon,text]=line.split("|");
+    const card=document.createElement("button");card.className=MAIN[n]===+a?"scene main":"scene";
+    const pic=document.createElement("span");pic.className="pic";pic.textContent=icon;
+    const cap=document.createElement("span");cap.textContent=text+" (аят "+a+")";
+    card.append(pic,cap);box.append(card);
+    card.onclick=()=>start(a-1);
+    wiki(title).then(u=>{if(!u)return;const im=new Image();im.alt=title;im.onload=()=>pic.replaceChildren(im);im.src=u});
+  });
+}
+let target=null, flying=0, cur=0, ayahs=[], idx=0;
+const audio=new Audio();
+function aim(c){target=new THREE.Quaternion().setFromUnitVectors(c.dir,new THREE.Vector3(0,0,1))}
+function fly(n){
+  if(flying)return;
+  aim(cities[n-1]);flying=n;$("q").blur();
+  setTimeout(()=>{flying=0;open(n)},1300);
+}
+async function open(n){
+  cur=n;idx=0;ayahs=[];stop();
+  $("panel").classList.add("open");$("panel").scrollTop=0;
+  $("title").textContent=n+". "+NAMES[n-1];
+  $("meta").textContent=(MED.includes(n)?"Мединская":"Мекканская")+" сура, аятов: "+AY[n-1];
+  $("story").textContent=INFO[n-1][0]+" "+INFO[n-1][2]+". "+(STORY[n]||"");showPhoto();showStory(n);
+  $("list").textContent="Загрузка…";buttons();
+  try{
+    const r=await fetch(`https://api.alquran.cloud/v1/surah/${n}/editions/quran-uthmani,ru.kuliev,ar.alafasy`);
+    const d=(await r.json()).data;
+    if(cur!==n)return;
+    $("list").textContent="";
+    ayahs=d[0].ayahs.map((a,i)=>{
+      const el=document.createElement("div");el.className="ayah";
+      const ar=document.createElement("div");ar.className="ar";ar.textContent=a.text;
+      const ru=document.createElement("div");ru.className="ru";ru.textContent=a.numberInSurah+". "+d[1].ayahs[i].text;
+      el.append(ar,ru);el.onclick=()=>start(i);$("list").append(el);
+      return {el,src:d[2].ayahs[i].audio};
+    });
+    last=n;save("qp_last",n);
+  }catch(e){if(cur===n)$("list").textContent="Не удалось загрузить суру. Проверь интернет и открой её ещё раз."}
+}
+function start(i){
+  if(!ayahs[i])return;
+  ayahs[idx].el.classList.remove("play");idx=i;
+  ayahs[i].el.classList.add("play");ayahs[i].el.scrollIntoView({block:"center",behavior:"smooth"});
+  audio.src=ayahs[i].src;audio.play().catch(()=>{});
+}
+function stop(){audio.pause()}
+audio.onplay=()=>$("play").textContent="Пауза";
+audio.onpause=()=>$("play").textContent="Слушать";
+audio.onended=()=>{if(idx+1<ayahs.length)start(idx+1)};
+function buttons(){
+  $("fav").className=fav.includes(cur)?"on":"";
+  $("done").className=read.includes(cur)?"on":"";
+}
+function toggle(list,key){const i=list.indexOf(cur);i<0?list.push(cur):list.splice(i,1);save(key,list);buttons();apply()}
+$("fav").onclick=()=>toggle(fav,"qp_fav");
+$("done").onclick=()=>toggle(read,"qp_read");
+$("play").onclick=()=>{if(!audio.paused)return stop();if(ayahs[idx])ayahs[idx].el.classList.contains("play")&&!audio.ended?audio.play():start(idx)};
+$("prev").onclick=()=>{aim(cities[(cur+112)%114]);open((cur+112)%114+1)};
+$("next").onclick=()=>{aim(cities[cur%114]);open(cur%114+1)};
+$("back").onclick=()=>{stop();cur=0;target=null;$("panel").classList.remove("open")};
+$("share").onclick=async()=>{
+  const text=`Сура ${cur}. ${NAMES[cur-1]}: https://quran.com/${cur}`;
+  try{if(navigator.share)await navigator.share({text});else{await navigator.clipboard.writeText(text);$("share").textContent="Скопировано"}}catch(e){}
+};
+$("rnd").onclick=()=>{const v=cities.filter(c=>c.g.visible);if(v.length)fly(v[Math.random()*v.length|0].n)};
+$("cont").onclick=()=>fly(last||1);
+
+const ray=new THREE.Raycaster(), el=ren.domElement;
+let down=null, moved=0, pinch=0;
+const touches=new Map();
+function setZoom(k){zoom=Math.min(1.25,Math.max(Math.max(3.3/far,.35),zoom*k))}
+$("zin").onclick=()=>setZoom(.82);
+$("zout").onclick=()=>setZoom(1.22);
+el.addEventListener("wheel",e=>{e.preventDefault();setZoom(e.deltaY>0?1.1:.9)},{passive:false});
+const spread=()=>{const [a,b]=[...touches.values()];return Math.hypot(a.x-b.x,a.y-b.y)};
+el.onpointerdown=e=>{
+  touches.set(e.pointerId,{x:e.clientX,y:e.clientY});el.setPointerCapture(e.pointerId);target=null;
+  if(touches.size===1){down={x:e.clientX,y:e.clientY};moved=0}
+  else{down=null;moved=99;pinch=spread()}
+};
+el.onpointermove=e=>{
+  if(touches.has(e.pointerId))touches.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(touches.size>1){const d=spread();if(pinch&&d)setZoom(pinch/d);pinch=d;return}
+  if(!down||flying)return;
+  const dx=e.clientX-down.x, dy=e.clientY-down.y;moved+=Math.abs(dx)+Math.abs(dy);
+  planet.rotateOnWorldAxis(new THREE.Vector3(0,1,0),dx*.006*zoom*zoom);
+  planet.rotateOnWorldAxis(new THREE.Vector3(1,0,0),dy*.006*zoom*zoom);
+  down={x:e.clientX,y:e.clientY};
+};
+el.onpointercancel=e=>{touches.delete(e.pointerId);down=null};
+el.onpointerup=e=>{
+  touches.delete(e.pointerId);down=null;if(moved>8||touches.size)return;
+  ray.setFromCamera({x:e.clientX/innerWidth*2-1,y:1-e.clientY/innerHeight*2},cam);
+  const h=ray.intersectObjects([globe,...cities.filter(c=>c.g.visible).map(c=>c.hm)])[0];
+  if(h&&h.object!==globe)fly(h.object.userData.n);
+};
+apply();
+for(let k=0;k<4;k++)loadPhotos();
+(function loop(){
+  requestAnimationFrame(loop);
+  if(target)planet.quaternion.slerp(target,.07);
+  else if(!down&&!cur)planet.rotateOnWorldAxis(new THREE.Vector3(0,1,0),.0015);
+  dist+=((flying?Math.min(4.1,far*zoom):far*zoom)-dist)*.05;cam.position.z=dist;
+  if(!cur)ren.render(scene,cam);
+})();
+</script>
+</body>
+</html>
